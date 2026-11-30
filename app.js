@@ -68,8 +68,7 @@ const qdata = n => Array.isArray(S.qs[n]) ? S.qs[n] : (loadSurah(n), null);
 const mapSec = (B, id, x, i) => ({ sure: B.quranAr || 0, id: id + '-' + (x.idx || i + 1), idx: Number(x.idx) || i + 1, title: x.title ? String(x.title) : '', text: String(x.text || ''),
       ayahs: Array.isArray(x.ayahs) ? x.ayahs.map(a => [Number(a[0]), String(a[1])]) : null, kind: B.q || '',
       items: Array.isArray(x.items) ? x.items.map(it => ({ ar: String(it.ar || ''), tl: String(it.tl || ''), tr: String(it.tr || '') })) : null,
-      img: Array.isArray(x.img) ? x.img.map(String).filter(u => /^content\//.test(u)) : [], q: B.questions === false ? [] : Array.isArray(x.q) && x.q.length ? x.q.map(String) : genQ(x.title) });
-const genQ = t => { t = String(t || '').trim(); if (t.length > 60) t = t.slice(0, 57) + '…'; return [(t ? `“${t}” bölümünde` : 'Bu bölümde') + ' anlatılan ana konu neydi? Kısaca özetler misin?', 'Metin bu bölümde bize hangi mesajı vermek istiyor?', 'Bölümde geçen bir bilgiyi, örneği ya da delili metindeki hâliyle anlatır mısın?'] };
+      img: Array.isArray(x.img) ? x.img.map(String).filter(u => /^content\//.test(u)) : [], q: B.questions === false ? [] : Array.isArray(x.q) ? x.q.map(String) : [] });
 async function ensureChunk(id, c) {
   const M = S.meta[id]; if (!M || M.got[c] || c < 0 || c * M.n >= M.count) return; M.got[c] = 1;
   try {
