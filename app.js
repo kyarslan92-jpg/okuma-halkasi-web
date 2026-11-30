@@ -198,13 +198,270 @@ function ezanKart() {
   const V = bugunVakit(), m = ezanMode(), sh = sehir()[0], D = S.ezanDurum || {};
   const il = [...ILLER].sort((a, b) => a[0].localeCompare(b[0], 'tr'));
   let h = `<section><div class="card"><div class="row"><h3>🕌 Namaz vakitleri</h3><select id="sehir" style="margin-left:auto;width:auto">${il.map(x => `<option${x[0] === sh ? ' selected' : ''}>${esc(x[0])}</option>`).join('')}</select></div>
-  <div class="vakit">${V.map((t, i) => `<div><small>${VAKIT[i]}</small><b>${t}</b></div>`).join('')}</div>`;
+  <div class="vakit">${V.map((t, i) => `<div><small>${VAKIT[i]}</small><b>${t}</b></div>`).join('')}</div>
+  <p class="msg" style="margin:12px 0 4px">Bugün kıldıklarım (dokunarak işaretle)</p>${namazSatir(zDay())}<div class="row" style="margin-top:8px"><a class="btnl" href="#kaza">Kaza namazlarım</a><a class="btnl" href="#ajanda">📅 Ajanda</a></div>`;
   if (isNative()) {
     h += `<p class="msg" style="margin:10px 0 4px">Vakit girince bildirim (bir âyet ya da hadis ile)</p><div class="seg ezan">${[['acik', '🔔 Açık'], ['kapali', 'Kapalı']].map(([k, t]) => `<button data-ezan="${k}" class="${m === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
     h += `<div class="row" style="margin-top:8px"><button class="small" id="ezandene">Deneme bildirimi gönder</button><span class="msg">${D.kapali ? 'Bildirimler kapalı' : D.izin && D.izin !== 'granted' ? '⚠ Bildirim izni yok' : D.kurulu != null ? `${D.kurulu} bildirim kurulu${D.tam && D.tam !== 'granted' ? ' · ⚠ tam zamanlı alarm izni yok' : ''}` : ''}${S.ezanErr ? ' · ' + esc(S.ezanErr) : ''}</span></div>`;
   } else h += `<p class="msg" style="margin:10px 0 0">Vakit bildirimleri Android uygulamasında çalışır.</p>`;
   return h + `</div></section>`
 }
+
+/* ---------- tecvid renklendirme (Hafs / KFGQPC yazımına göre kurala dayalı) ---------- */
+const TJ = [['med', 'Med', '#c62828'], ['gun', 'Ğunne / İdğam-ı meal-ğunne', '#2e7d32'], ['ihf', 'İhfâ', '#e65100'], ['ikl', 'İklâb', '#7b1fa2'], ['idg', 'İdğam-ı bilâ-ğunne', '#78909c'], ['kal', 'Kalkale', '#1565c0']];
+const tjOn = () => ls.get('halka-tecvid', true);
+const TJM = /[ً-ٰٟۖ-ࣰۭ-ࣿ]/;
+function tecvid(s) {
+  s = String(s || ''); if (!tjOn()) return esc(s);
+  const cl = []; for (const ch of s) { if (cl.length && TJM.test(ch) && cl[cl.length - 1].b !== ' ') cl[cl.length - 1].m += ch; else cl.push({ b: ch, m: '' }) }
+  const isL = c => /[ء-يٱ]/.test(c.b), sil = c => 'اىٱ'.includes(c.b) && !/[َ-ّ]/.test(c.m);
+  const nxt = i => { for (let j = i + 1; j < cl.length; j++) { const c = cl[j]; if (!isL(c) || sil(c)) continue; return c } return null };
+  let o = '';
+  cl.forEach((c, i) => {
+    const m = c.m.replace(/[ۖ-ۜ۞]/g, ''); let k = '';
+    if (m.includes('ٓ')) k = 'med';
+    else if ('نم'.includes(c.b) && m.includes('ّ')) k = 'gun';
+    else if (/[ۭۢ]/.test(m)) k = 'ikl';
+    else if ('قطبجد'.includes(c.b) && /[ْۡ]/.test(m)) k = 'kal';
+    else if ((c.b === 'ن' && !m) || /[ࣰ-ࣲ]/.test(m)) { const n = nxt(i); if (n) k = 'يمنو'.includes(n.b) ? 'gun' : 'رل'.includes(n.b) ? 'idg' : n.b === 'ب' ? 'ikl' : 'ءأإآاهعحغخ'.includes(n.b) ? '' : 'ihf' }
+    else if (c.b === 'م' && !m) { const n = nxt(i); if (n && n.b === 'ب') k = 'ihf' }
+    const t = esc(c.b + c.m); o += k ? `<span class="tj-${k}">${t}</span>` : t
+  });
+  return o
+}
+const tjBar = () => `<div class="tjbar"><button id="tjtog" class="small ${tjOn() ? 'primary' : ''}">🎨 Tecvid ${tjOn() ? 'açık' : 'kapalı'}</button>${tjOn() ? `<div class="tjleg">${TJ.map(([k, t]) => `<span><i class="tj-${k}">●</i>${t}</span>`).join('')}</div>` : ''}</div>`;
+
+/* ---------- yazı boyutu (tüm uygulama) ---------- */
+const FSV = [0.85, 1, 1.15, 1.3, 1.5, 1.75];
+const fsIdx = () => { const i = FSV.indexOf(ls.get('halka-fs', 1)); return i < 0 ? 1 : i };
+function fsUygula() {
+  document.documentElement.style.zoom = FSV[fsIdx()];
+  let b = document.getElementById('fsbar');
+  if (!b) { b = document.createElement('div'); b.id = 'fsbar'; b.innerHTML = `<button data-fs="-1" aria-label="Yazıyı küçült">A−</button><span id="fsv"></span><button data-fs="1" aria-label="Yazıyı büyüt">A+</button>`; document.body.appendChild(b); b.querySelectorAll('[data-fs]').forEach(x => x.onclick = () => { const i = Math.max(0, Math.min(FSV.length - 1, fsIdx() + +x.dataset.fs)); ls.set('halka-fs', FSV[i]); fsUygula() }) }
+  b.querySelector('#fsv').textContent = Math.round(FSV[fsIdx()] * 100) + '%'
+}
+
+/* ---------- namaz takibi ve kaza ---------- */
+const NV = [['sabah', 'Sabah'], ['ogle', 'Öğle'], ['ikindi', 'İkindi'], ['aksam', 'Akşam'], ['yatsi', 'Yatsı']];
+const KV = [...NV, ['vitir', 'Vitir']];
+const nmz = () => ls.get('halka-namaz', {});
+const kaza = () => { const k = ls.get('halka-kaza', null) || {}; k.borc = k.borc || {}; k.log = k.log || {}; k.eklendi = k.eklendi || {}; return k };
+function namazTik(d, v) { const N = nmz(), g = N[d] = N[d] || {}; g[v] = g[v] ? 0 : 1; if (!g[v]) delete g[v]; if (!Object.keys(g).length) delete N[d]; ls.set('halka-namaz', N) }
+const namazSatir = d => { const g = nmz()[d] || {}; return `<div class="nmz">${NV.map(([k, t]) => `<button data-nmz="${k}" data-gun="${d}" class="${g[k] ? 'on' : ''}" aria-pressed="${!!g[k]}">${g[k] ? '✓ ' : ''}${t}</button>`).join('')}</div>` };
+function kazaView() {
+  const K = kaza(), top = KV.reduce((t, [k]) => t + (K.borc[k] || 0), 0), bu = K.log[zDay()] || {};
+  let h = topbar('#ana', 'Ana sayfa') + `<div class="wrap"><section><h2>Kaza namazlarım</h2><p class="sub">Sadece bu telefonda tutulur. Kıldıkça “Kıldım”a dokun; borç bir azalır, ajandaya işlenir.</p>
+  <div class="card kzt"><b>${top}</b><span>toplam kaza borcu</span></div>`;
+  h += KV.map(([k, t]) => `<div class="kz"><div><b>${t}</b><small>Borç: <span>${K.borc[k] || 0}</span>${bu[k] ? ` · bugün ${bu[k]} kılındı` : ''}</small></div><button data-kgeri="${k}" class="small" ${bu[k] ? '' : 'disabled'} aria-label="${t} geri al">−1</button><button data-kil="${k}" class="primary" ${(K.borc[k] || 0) > 0 ? '' : 'disabled'}>Kıldım</button></div>`).join('');
+  h += `</section><section><h2>Borcu düzenle</h2><form id="kform" class="zf"><div class="kgrid">${KV.map(([k, t]) => `<label>${t}<input type="number" min="0" max="99999" inputmode="numeric" id="kb-${k}" value="${K.borc[k] || 0}"></label>`).join('')}</div>
+  <button class="primary">Kaydet</button></form>
+  <form id="kgun" class="zf" style="margin-top:14px"><label>Gün olarak ekle (her vakte aynı sayı eklenir; örn. 1 yıl ≈ 354 gün)<input type="number" min="1" max="36500" inputmode="numeric" id="kgn" placeholder="Gün sayısı"></label><button class="small">Her vakte ekle</button></form>
+  <p class="msg" style="margin-top:12px"><a href="#ajanda">📅 Ajandada gör</a></p></section></div>`;
+  return h
+}
+
+/* ---------- ajanda ---------- */
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+function gunOzet(d) {
+  const g = nmz()[d] || {}, kl = kaza().log[d] || {}, z = zSt().say, zs = zList().map(x => [x, (z[x.id] || {})[d] || 0]).filter(([, n]) => n > 0);
+  return { n: NV.filter(([k]) => g[k]).length, k: Object.values(kl).reduce((a, b) => a + b, 0), kl, zs, zt: zs.reduce((a, [, n]) => a + n, 0) }
+}
+function ajandaView(arg) {
+  const now = new Date(), m = /^(\d{4})-(\d{2})$/.exec(arg || ''), y = m ? +m[1] : now.getFullYear(), mo = m ? +m[2] - 1 : now.getMonth();
+  const first = new Date(y, mo, 1), off = (first.getDay() + 6) % 7, nd = new Date(y, mo + 1, 0).getDate(), today = zDay();
+  const sel = S.ajGun && S.ajGun.startsWith(`${y}-${String(mo + 1).padStart(2, '0')}`) ? S.ajGun : (y === now.getFullYear() && mo === now.getMonth() ? today : zDay(first));
+  const pm = new Date(y, mo - 1, 1), nm = new Date(y, mo + 1, 1), ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  let h = topbar('#ana', 'Ana sayfa') + `<div class="wrap"><section><h2>Ajanda</h2><p class="sub">Kılınan namazlar, kaza namazları ve zikirler gün gün.</p>
+  <div class="row ajnav"><a class="btnl" href="#ajanda-${ym(pm)}">←</a><b>${AYLAR[mo]} ${y}</b><a class="btnl" href="#ajanda-${ym(nm)}">→</a></div>
+  <div class="ajg">${['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map(x => `<small>${x}</small>`).join('')}${'<span></span>'.repeat(off)}`;
+  for (let i = 1; i <= nd; i++) {
+    const d = zDay(new Date(y, mo, i)), o = gunOzet(d), fut = d > today;
+    h += `<button data-ajg="${d}" class="${d === sel ? 'sel' : ''}${d === today ? ' bug' : ''}${fut ? ' fut' : ''}"><b>${i}</b>${o.n ? `<i class="${o.n === 5 ? 'tam' : ''}">${o.n}/5</i>` : ''}${o.k ? `<em>K${o.k}</em>` : ''}${o.zt ? '<u>📿</u>' : ''}</button>`
+  }
+  h += `</div><p class="msg ajlej"><i class="tam">5/5</i> kılınan vakit · <em>K</em> kaza · 📿 zikir</p></section>`;
+  const o = gunOzet(sel), [yy, mm, dd] = sel.split('-').map(Number), K = kaza(), past = sel < today;
+  h += `<section><h2>${dd} ${AYLAR[mm - 1]} ${yy}</h2><h3 class="zg">Namazlar</h3>${sel > today ? '<p class="msg">Gelecek gün.</p>' : namazSatir(sel)}`;
+  if (past) { const eksik = NV.filter(([k]) => !(nmz()[sel] || {})[k]); if (eksik.length) h += K.eklendi[sel] ? `<p class="msg">Kılınmayanlar kazaya eklendi (${K.eklendi[sel]}).</p>` : `<button id="ajkaza" class="small">Kılınmayan ${eksik.length} vakti kaza borcuna ekle</button>` }
+  h += `<h3 class="zg">Kaza</h3>${o.k ? `<p>${KV.filter(([k]) => o.kl[k]).map(([k, t]) => `${t}: <b>${o.kl[k]}</b>`).join(' · ')}</p>` : '<p class="msg">Kaza kılınmadı.</p>'}`;
+  h += `<h3 class="zg">Zikirler</h3>${o.zs.length ? o.zs.map(([x, n]) => `<a class="card zc" href="#zikir-${esc(x.id)}"><div class="row"><b>${esc(x.ad)}</b><span class="msg">${n}${n >= x.gunluk ? ' ✓' : ` / ${x.gunluk}`}</span></div></a>`).join('') : '<p class="msg">Zikir yok.</p>'}</section></div>`;
+  S.ajGun = sel; return h
+}
+
+/* ---------- rastgele âyet ve hadis ---------- */
+const H7 = /(Buh[aâ]r[iî]|M[uü]slim|Eb[uû] ?D[aâ]v[uû]d|Tirmiz[iî]|Nes[aâ][iî]|[İI]bn[ -]?M[aâ]ce|Ahmed|M[aâ]lik|Muvatta)/i;
+function rAyetSec() { if (!S.quran) return; const T = S.quran.surahs.reduce((t, x) => t + x.ayat, 0); let r = Math.floor(Math.random() * T); for (const x of S.quran.surahs) { if (r < x.ayat) { S.rAyet = { n: x.n, a: r + 1 }; return } r -= x.ayat } }
+async function rHadisSec() {
+  S.rHadis = { yuk: true }; render(true);
+  try {
+    list('riyaz'); for (let w = 0; w < 40 && !(S.meta.riyaz || (S.pass.riyaz && S.pass.riyaz.length)); w++) await new Promise(r => setTimeout(r, 250));
+    for (let deneme = 0; deneme < 8; deneme++) {
+      const M = S.meta.riyaz, N = M ? M.count : (S.pass.riyaz || []).length; if (!N) break;
+      const i = Math.floor(Math.random() * N); if (M) await ensureChunk('riyaz', Math.floor(i / M.n));
+      const sec = (S.pass.riyaz || [])[i]; if (!sec || !sec.text) continue;
+      const P = sec.text.split(/\n+/).map(x => x.trim()).filter(x => /^\d+\s*[:.\-]?\s/.test(x) && x.length < 1600);
+      const H = P.map(p => { const mm = /\(([^()]{3,80})\)\s*$/.exec(p); return mm && H7.test(mm[1]) ? { t: p.replace(/^\d+\s*[:.\-]?\s*/, '').replace(/\s*\([^()]{3,80}\)\s*$/, ''), k: mm[1], b: sec.title } : null }).filter(Boolean);
+      if (H.length) { S.rHadis = H[Math.floor(Math.random() * H.length)]; render(true); return }
+    }
+    S.rHadis = { hata: 'Hadis bulunamadı, tekrar dene.' }
+  } catch (e) { console.error(e); S.rHadis = { hata: 'Hadis yüklenemedi (internet gerekebilir).' } }
+  render(true)
+}
+function ayetKart() {
+  if (!S.rAyet) rAyetSec(); if (!S.rAyet) return `<div class="card">Yükleniyor…</div>`;
+  const { n, a } = S.rAyet, D = qdata(n), su = S.quran.surahs[n - 1];
+  if (!D) return `<div class="card rk"><h3>📖 Âyet</h3><p class="msg">Yükleniyor…</p></div>`;
+  const v = D[a - 1] || ['', '', '']; let s = a, e = a; while (s > 1 && D[s - 2] && D[s - 2][2] === v[2]) s--; while (D[e] && D[e][2] === v[2]) e++;
+  const ayr = s === e ? `${a}` : `${s}-${e}`, ars = []; for (let i = s; i <= e; i++) ars.push(`${tecvid(D[i - 1][0])} <span class="an">${arDigits(i)}</span>`);
+  return `<div class="card rk"><div class="row"><h3>📖 Âyet</h3><span class="msg" style="margin-left:auto">${esc(su.t)} ${ayr}</span></div><p class="zar rka" dir="rtl" lang="ar">${ars.join(' ')}</p>
+  <p class="okn"><small>Türkçe okunuşu</small>${esc(Array.from({ length: e - s + 1 }, (_, k) => D[s - 1 + k][1]).join(' '))}</p><p class="ml"><small>Diyanet İşleri meali</small>${esc(v[2])}</p>
+  <div class="row"><button id="rayet" class="small">Başka âyet</button><a class="btnl" href="#kaynak-sure-${pad3(n)}" style="margin-left:auto">Sûreyi aç</a></div></div>`
+}
+function hadisKart() {
+  const H = S.rHadis;
+  if (!H || H.yuk) { if (!H) setTimeout(rHadisSec, 0); return `<div class="card rk"><h3>📜 Hadis</h3><p class="msg">Yükleniyor…</p></div>` }
+  if (H.hata) return `<div class="card rk"><h3>📜 Hadis</h3><p class="msg">${esc(H.hata)}</p><button id="rhadis" class="small">Tekrar dene</button></div>`;
+  return `<div class="card rk"><h3>📜 Hadis</h3><p class="rht">${esc(H.t)}</p><p class="msg">(${esc(H.k)}) · Riyâzü's-Sâlihîn${H.b ? ', ' + esc(H.b) : ''}</p><button id="rhadis" class="small">Başka hadis</button></div>`
+}
+const rastgeleView = () => topbar('#ana', 'Ana sayfa') + `<div class="wrap"><section><h2>Rastgele âyet ve hadis</h2><p class="sub">Âyet: Arapça (tecvidli), Türkçe okunuş ve Diyanet meali. Hadis: Riyâzü's-Sâlihîn'den; Buhârî, Müslim, Ebû Dâvûd, Tirmizî, Nesâî, İbn Mâce ve Ahmed b. Hanbel rivayetleri.</p>${tjBar()}${ayetKart()}${hadisKart()}</section></div>`;
+
+function mod2Bind(v) {
+  $('#tjtog') && ($('#tjtog').onclick = () => { ls.set('halka-tecvid', !tjOn()); render(true) });
+  document.querySelectorAll('[data-nmz]').forEach(el => el.onclick = () => { namazTik(el.dataset.gun, el.dataset.nmz); render(true) });
+  $('#rayet') && ($('#rayet').onclick = () => { rAyetSec(); render(true) });
+  $('#rhadis') && ($('#rhadis').onclick = () => rHadisSec());
+  $('#qgor') && document.querySelectorAll('[data-qg]').forEach(el => el.onclick = () => { const G = qGor(); G[el.dataset.qg] = !G[el.dataset.qg]; ls.set('halka-qgor', G); render(true) });
+  if (v === 'kaza') {
+    const yaz = (k, d) => { const K = kaza(), t = zDay(), L = K.log[t] = K.log[t] || {}; if (d > 0 && !(K.borc[k] > 0)) return; if (d < 0 && !(L[k] > 0)) return; K.borc[k] = (K.borc[k] || 0) - d; L[k] = (L[k] || 0) + d; if (!L[k]) delete L[k]; ls.set('halka-kaza', K); render(true); if (d > 0) toast('Kaza kılındı ✓') };
+    document.querySelectorAll('[data-kil]').forEach(el => el.onclick = () => yaz(el.dataset.kil, 1));
+    document.querySelectorAll('[data-kgeri]').forEach(el => el.onclick = () => yaz(el.dataset.kgeri, -1));
+    $('#kform').onsubmit = e => { e.preventDefault(); const K = kaza(); KV.forEach(([k]) => K.borc[k] = Math.max(0, Math.min(99999, parseInt($('#kb-' + k).value) || 0))); ls.set('halka-kaza', K); document.activeElement && document.activeElement.blur(); render(true); toast('Kaza borcu kaydedildi') };
+    $('#kgun').onsubmit = e => { e.preventDefault(); const n = Math.max(0, Math.min(36500, parseInt($('#kgn').value) || 0)); if (!n) return; const K = kaza(); KV.forEach(([k]) => K.borc[k] = (K.borc[k] || 0) + n); ls.set('halka-kaza', K); document.activeElement && document.activeElement.blur(); render(true); toast(`Her vakte ${n} eklendi`) };
+  }
+  if (v === 'ajanda' || v.startsWith('ajanda-')) {
+    document.querySelectorAll('[data-ajg]').forEach(el => el.onclick = () => { S.ajGun = el.dataset.ajg; render(true) });
+    $('#ajkaza') && ($('#ajkaza').onclick = () => { const d = S.ajGun, eksik = NV.filter(([k]) => !(nmz()[d] || {})[k]), K = kaza(); eksik.forEach(([k]) => K.borc[k] = (K.borc[k] || 0) + 1); K.eklendi[d] = eksik.length; ls.set('halka-kaza', K); render(true); toast(`${eksik.length} vakit kaza borcuna eklendi`) });
+  }
+}
+const qGor = () => ls.get('halka-qgor', null) || { okn: true, ml: true };
+
+/* ---------- zikirmatik (sadece bu telefonda) ---------- */
+const EBC = { 'ا': 1, 'أ': 1, 'إ': 1, 'آ': 1, 'ء': 1, 'ٱ': 1, 'ب': 2, 'ج': 3, 'د': 4, 'ه': 5, 'ة': 5, 'و': 6, 'ؤ': 6, 'ز': 7, 'ح': 8, 'ط': 9, 'ي': 10, 'ى': 10, 'ئ': 10, 'ك': 20, 'ل': 30, 'م': 40, 'ن': 50, 'س': 60, 'ع': 70, 'ف': 80, 'ص': 90, 'ق': 100, 'ر': 200, 'ش': 300, 'ت': 400, 'ث': 500, 'خ': 600, 'ذ': 700, 'ض': 800, 'ظ': 900, 'غ': 1000 };
+const ebced = s => [...String(s || '')].reduce((t, c) => t + (EBC[c] || 0), 0);
+const ebcedAd = s => ebced(String(s || '').replace(/[\u064B-\u0652\u0670]/g, '').trim().replace(/^يا\s+/, '')); // baştaki “yâ” sayılmaz
+// e: ebced hesabına giren yazılış (harekesiz). n verilmişse adet sabittir.
+const ZK0 = [
+  { id: 'salavat', g: 'Salavât', ad: 'Salavât-ı Şerîfe', ar: 'اللَّهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِ سَيِّدِنَا مُحَمَّدٍ', tr: 'Allâhümme salli alâ seyyidinâ Muhammedin ve alâ âli seyyidinâ Muhammed', n: 100 },
+  { id: 'fatih', g: 'Salavât', ad: "Salâtü'l-Fâtih", ar: 'اللَّهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ الْفَاتِحِ لِمَا أُغْلِقَ وَالْخَاتِمِ لِمَا سَبَقَ نَاصِرِ الْحَقِّ بِالْحَقِّ وَالْهَادِي إِلَى صِرَاطِكَ الْمُسْتَقِيمِ وَعَلَى آلِهِ حَقَّ قَدْرِهِ وَمِقْدَارِهِ الْعَظِيمِ', tr: "Allâhümme salli alâ seyyidinâ Muhammedini'l-fâtihi limâ uğlika ve'l-hâtimi limâ sebaka nâsıri'l-hakkı bi'l-hakkı ve'l-hâdî ilâ sırâtıke'l-müstakîm ve alâ âlihî hakka kadrihî ve mikdârihi'l-azîm", n: 100 },
+  { id: 'celal', g: 'İsm-i Âzam', ad: 'Allah (İsm-i Celâl)', ar: 'اللَّه', e: 'الله', tr: 'Allah' },
+  { id: 'hayy', g: 'İsm-i Âzam', ad: 'Yâ Hayy', ar: 'يَا حَيُّ', e: 'حي', tr: 'Yâ Hayy' },
+  { id: 'kayyum', g: 'İsm-i Âzam', ad: 'Yâ Kayyûm', ar: 'يَا قَيُّومُ', e: 'قيوم', tr: 'Yâ Kayyûm' },
+  { id: 'latif', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Latîf', ar: 'يَا لَطِيفُ', e: 'لطيف', tr: 'Yâ Latîf' },
+  { id: 'fettah', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Fettâh', ar: 'يَا فَتَّاحُ', e: 'فتاح', tr: 'Yâ Fettâh' },
+  { id: 'rezzak', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Rezzâk', ar: 'يَا رَزَّاقُ', e: 'رزاق', tr: 'Yâ Rezzâk' },
+  { id: 'vedud', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Vedûd', ar: 'يَا وَدُودُ', e: 'ودود', tr: 'Yâ Vedûd' },
+  { id: 'rahman', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Rahmân', ar: 'يَا رَحْمَٰنُ', e: 'رحمن', tr: 'Yâ Rahmân' },
+  { id: 'rahim', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Rahîm', ar: 'يَا رَحِيمُ', e: 'رحيم', tr: 'Yâ Rahîm' },
+  { id: 'kerim', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Kerîm', ar: 'يَا كَرِيمُ', e: 'كريم', tr: 'Yâ Kerîm' },
+  { id: 'selam', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Selâm', ar: 'يَا سَلَامُ', e: 'سلام', tr: 'Yâ Selâm' },
+  { id: 'hafiz', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Hafîz', ar: 'يَا حَفِيظُ', e: 'حفيظ', tr: 'Yâ Hafîz' },
+  { id: 'safi', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Şâfî', ar: 'يَا شَافِي', e: 'شافي', tr: 'Yâ Şâfî' },
+  { id: 'mucib', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Mucîb', ar: 'يَا مُجِيبُ', e: 'مجيب', tr: 'Yâ Mucîb' },
+  { id: 'nur', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Nûr', ar: 'يَا نُورُ', e: 'نور', tr: 'Yâ Nûr' },
+  { id: 'sabur', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Sabûr', ar: 'يَا صَبُورُ', e: 'صبور', tr: 'Yâ Sabûr' },
+  { id: 'gaffar', g: 'Esmâ-ül Hüsnâ', ad: 'Yâ Gaffâr', ar: 'يَا غَفَّارُ', e: 'غفار', tr: 'Yâ Gaffâr' },
+  { id: 'tevhid', g: 'Diğer', ad: 'Kelime-i Tevhîd', ar: 'لَا إِلَٰهَ إِلَّا اللَّهُ', e: 'لا اله الا الله', tr: 'Lâ ilâhe illallah' },
+  { id: 'istigfar', g: 'Diğer', ad: 'İstiğfâr', ar: 'أَسْتَغْفِرُ اللَّهَ', tr: 'Estağfirullah', n: 100 },
+  { id: 'subhan', g: 'Tesbîhât', ad: 'Sübhânallah', ar: 'سُبْحَانَ اللَّهِ', tr: 'Sübhânallah', n: 33 },
+  { id: 'hamd', g: 'Tesbîhât', ad: 'Elhamdülillah', ar: 'الْحَمْدُ لِلَّهِ', tr: 'Elhamdülillah', n: 33 },
+  { id: 'tekbir', g: 'Tesbîhât', ad: 'Allâhu Ekber', ar: 'اللَّهُ أَكْبَرُ', tr: 'Allâhu ekber', n: 33 }
+];
+const ZGUN = 40;
+let HPp; const vib = ms => { try { if (isNative()) { if (!HPp) HPp = import('./cap-core.js').then(m => m.registerPlugin('Haptics')).catch(() => null); HPp.then(H => H && H.vibrate({ duration: ms })).catch(() => { }) } else if (navigator.vibrate) navigator.vibrate(ms) } catch (e) { } };
+const zDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const zSt = () => { const z = ls.get('halka-zikir', null) || {}; z.ayar = z.ayar || {}; z.ozel = z.ozel || []; z.say = z.say || {}; z.gizli = z.gizli || []; return z };
+const zSave = z => ls.set('halka-zikir', z);
+const zList = () => { const z = zSt(); return [...ZK0.map(x => ({ ...x, adet: x.n || ebced(x.e), ozel: false })), ...z.ozel.map(x => ({ ...x, ozel: true }))].map(x => { const a = z.ayar[x.id] || {}; return { ...x, gunluk: a.gunluk || x.gunluk || x.adet || 100, gun: a.gun || x.gun || ZGUN, bas: a.bas || null, gizli: z.gizli.includes(x.id) } }) };
+const zGet = id => zList().find(x => x.id === id);
+function zStats(x) {
+  const S0 = zSt().say[x.id] || {}, today = zDay(), d = new Date(), wd = (d.getDay() + 6) % 7;
+  const wk = new Set(Array.from({ length: wd + 1 }, (_, i) => zDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() - i))));
+  let hafta = 0, top = 0; for (const [k, v] of Object.entries(S0)) { if (x.bas && k < x.bas) continue; top += v; if (wk.has(k)) hafta += v }
+  const gunNo = x.bas ? Math.floor((new Date(today) - new Date(x.bas)) / 864e5) + 1 : 0;
+  return { bugun: S0[today] || 0, hafta, top, gunNo }
+}
+const zBar = (v, t) => `<div class="bar"><i style="width:${t ? Math.min(100, Math.round(v / t * 100)) : 0}%"></i></div>`;
+function zikirView() {
+  const L = zList(), z = zSt(), showG = S.zGizli; let h = topbar('#ana', 'Ana sayfa') + `<div class="wrap"><section><h2>Zikirmatik</h2><p class="sub">Sayaçlar sadece bu telefonda tutulur. Adetler ebced değerine göre gelir; istersen değiştirebilirsin.</p>`;
+  const grs = [...new Set(L.map(x => x.ozel ? 'Benim zikirlerim' : x.g))];
+  for (const g of grs) {
+    const xs = L.filter(x => (x.ozel ? 'Benim zikirlerim' : x.g) === g && (showG || !x.gizli)); if (!xs.length) continue;
+    h += `<h3 class="zg">${esc(g)}</h3>` + xs.map(x => { const s = zStats(x); return `<a class="card zc${x.gizli ? ' gz' : ''}" href="#zikir-${esc(x.id)}"><div class="row"><b>${esc(x.ad)}</b><span class="msg">${s.bugun}/${x.gunluk}${s.bugun >= x.gunluk ? ' ✓' : ''}</span></div><p class="zar" dir="rtl">${esc(x.ar || '')}</p>${zBar(s.bugun, x.gunluk)}</a>` }).join('');
+  }
+  const nG = L.filter(x => x.gizli).length;
+  if (nG) h += `<button id="zgizli" class="small">${showG ? 'Gizlenenleri sakla' : `Gizlenenleri göster (${nG})`}</button>`;
+  h += `</section><section><h2>Zikir ekle</h2><form id="zform" class="zf">
+  <label>Adı<input type="text" id="zad" maxlength="60" placeholder="Örn. Yâ Vehhâb" required></label>
+  <label>Arapça yazılışı (isteğe bağlı)<input type="text" id="zar" dir="rtl" maxlength="300" placeholder="يا وهاب"></label>
+  <p class="msg" id="zeb"></p>
+  <label>Okunuşu (isteğe bağlı)<input type="text" id="ztr" maxlength="300"></label>
+  <div class="row"><label>Günlük adet<input type="number" id="zgl" min="1" max="100000" inputmode="numeric" value="100"></label><label>Kaç gün<input type="number" id="zgn" min="1" max="3650" inputmode="numeric" value="${ZGUN}"></label></div>
+  <button class="primary big">Ekle</button></form></section></div>`;
+  return h
+}
+function zikirOne(id) {
+  const x = zGet(id); if (!x) return topbar('#zikir', 'Zikirmatik') + `<div class="wrap"><div class="empty">Zikir bulunamadı.</div></div>`;
+  const s = zStats(x), hf = x.gunluk * 7, tt = x.gunluk * x.gun;
+  return topbar('#zikir', 'Zikirmatik') + `<div class="wrap"><section class="zone"><h2>${esc(x.ad)}</h2>${x.ar ? `<p class="zar big1" dir="rtl">${esc(x.ar)}</p>` : ''}${x.tr ? `<p class="msg">${esc(x.tr)}</p>` : ''}
+  <button id="ztap" class="ztap${s.bugun >= x.gunluk ? ' ok' : ''}" aria-label="Say"><b id="zn">${s.bugun}</b><small>/ ${x.gunluk}</small></button>
+  <div class="row zbtn"><button id="zgeri" class="small">−1 geri al</button><button id="zsifir" class="small">Bugünü sıfırla</button></div>
+  <div class="zst">
+   <div><span>Bugün</span><b id="zs1">${s.bugun} / ${x.gunluk}</b>${zBar(s.bugun, x.gunluk)}</div>
+   <div><span>Bu hafta</span><b id="zs2">${s.hafta} / ${hf}</b>${zBar(s.hafta, hf)}</div>
+   <div><span>Toplam</span><b id="zs3">${s.top} / ${tt}</b>${zBar(s.top, tt)}</div>
+   <div><span>Gün</span><b>${x.bas ? `${Math.min(s.gunNo, x.gun)}. gün / ${x.gun}` : `${x.gun} gün (ilk saymada başlar)`}</b>${zBar(x.bas ? s.gunNo : 0, x.gun)}</div>
+  </div></section>
+  <section><h2>Hedefler</h2><form id="zhed" class="zf">${x.adet ? `<p class="msg">Önerilen günlük adet: <b>${x.adet}</b>${x.e ? ' (ebced değeri)' : ''}</p>` : ''}
+  <div class="row"><label>Günlük adet<input type="number" id="hgl" min="1" max="100000" inputmode="numeric" value="${x.gunluk}"></label><label>Kaç gün<input type="number" id="hgn" min="1" max="3650" inputmode="numeric" value="${x.gun}"></label></div>
+  <p class="msg">Haftalık hedef günlük × 7, toplam hedef günlük × gün olarak hesaplanır.</p>
+  <button class="primary">Kaydet</button></form>
+  <div class="row zbtn"><button id="zyeni" class="small">Yeniden başlat (sayım bugünden)</button>${x.ozel ? `<button id="zsil" class="small">Zikri sil</button>` : `<button id="zgiz" class="small">${x.gizli ? 'Listede göster' : 'Listeden gizle'}</button>`}</div></section></div>`
+}
+function zikirBind(v) {
+  if (v === 'zikir') {
+    $('#zgizli') && ($('#zgizli').onclick = () => { S.zGizli = !S.zGizli; render(true) });
+    const ar = $('#zar'), upd = () => { const e = ebcedAd(ar.value); $('#zeb').textContent = e ? `Ebced değeri: ${e}${/^\s*يَ?ا\s/.test(ar.value) ? ' (“yâ” hariç)' : ''}` : ''; if (e && !$('#zgl').dataset.el) $('#zgl').value = e };
+    if (ar) { ar.oninput = upd; $('#zgl').oninput = () => { $('#zgl').dataset.el = '1' } }
+    $('#zform') && ($('#zform').onsubmit = e => {
+      e.preventDefault(); const ad = $('#zad').value.trim().slice(0, 60); if (!ad) return; const z = zSt(), id = 'o' + Date.now().toString(36);
+      const gl = Math.max(1, Math.min(100000, parseInt($('#zgl').value) || 100)), gn = Math.max(1, Math.min(3650, parseInt($('#zgn').value) || ZGUN));
+      z.ozel.push({ id, ad, ar: $('#zar').value.trim().slice(0, 300), tr: $('#ztr').value.trim().slice(0, 300), gunluk: gl, gun: gn, adet: ebcedAd($('#zar').value) || null, e: ebcedAd($('#zar').value) ? 1 : 0 });
+      zSave(z); location.hash = '#zikir-' + id
+    });
+    return
+  }
+  const id = v.slice(6), x = zGet(id); if (!x) return;
+  const yaz = d => {
+    const z = zSt(), k = zDay(), S0 = z.say[id] = z.say[id] || {}; if (d > 0 && !(z.ayar[id] || {}).bas) z.ayar[id] = { ...(z.ayar[id] || {}), bas: k };
+    S0[k] = Math.max(0, (S0[k] || 0) + d); zSave(z); const y = zGet(id), s = zStats(y), hf = y.gunluk * 7, tt = y.gunluk * y.gun;
+    if (d > 0 && s.bugun === y.gunluk) { toast('Günlük hedef tamam ✓'); vib(400) } else if (d > 0) vib(20)
+    if (d < 0 || s.top <= 1 || s.bugun === y.gunluk || s.bugun === y.gunluk - 1) { render(true); return }
+    $('#zn').textContent = s.bugun; $('#zs1').textContent = `${s.bugun} / ${y.gunluk}`; $('#zs2').textContent = `${s.hafta} / ${hf}`; $('#zs3').textContent = `${s.top} / ${tt}`;
+    const bars = document.querySelectorAll('.zst .bar i'); [[s.bugun, y.gunluk], [s.hafta, hf], [s.top, tt]].forEach(([a, b], i) => bars[i].style.width = Math.min(100, Math.round(a / b * 100)) + '%')
+  };
+  $('#ztap').onclick = () => yaz(1);
+  $('#zgeri').onclick = () => yaz(-1);
+  $('#zsifir').onclick = () => { if (!confirmTwice('#zsifir')) return; const z = zSt(); (z.say[id] = z.say[id] || {})[zDay()] = 0; zSave(z); render(true); toast('Bugünkü sayım sıfırlandı') };
+  $('#zhed').onsubmit = e => {
+    e.preventDefault(); const z = zSt(), gl = Math.max(1, Math.min(100000, parseInt($('#hgl').value) || x.gunluk)), gn = Math.max(1, Math.min(3650, parseInt($('#hgn').value) || x.gun));
+    if (x.ozel) { const o = z.ozel.find(q => q.id === id); o.gunluk = gl; o.gun = gn } z.ayar[id] = { ...(z.ayar[id] || {}), gunluk: gl, gun: gn };
+    zSave(z); document.activeElement && document.activeElement.blur(); render(true); toast('Hedefler kaydedildi')
+  };
+  $('#zyeni').onclick = () => { if (!confirmTwice('#zyeni')) return; const z = zSt(); z.ayar[id] = { ...(z.ayar[id] || {}), bas: zDay() }; z.say[id] = {}; zSave(z); render(true); toast('Bugünden yeniden başladı') };
+  $('#zgiz') && ($('#zgiz').onclick = () => { const z = zSt(); z.gizli = z.gizli.includes(id) ? z.gizli.filter(q => q !== id) : [...z.gizli, id]; zSave(z); render(true) });
+  $('#zsil') && ($('#zsil').onclick = () => { if (!confirmTwice('#zsil')) return; const z = zSt(); z.ozel = z.ozel.filter(q => q.id !== id); delete z.ayar[id]; delete z.say[id]; zSave(z); location.hash = '#zikir' });
+}
+// ilk dokunuşta "Emin misin?" yazar, ikinci dokunuşta işler
+function confirmTwice(sel) { const b = $(sel); if (b.dataset.ok) return true; b.dataset.ok = '1'; b.dataset.t = b.textContent; b.textContent = 'Emin misin? Tekrar dokun'; setTimeout(() => { if (b.isConnected) { delete b.dataset.ok; b.textContent = b.dataset.t } }, 3500); return false }
 
 /* ---------- ana menü ---------- */
 function home() {
@@ -217,7 +474,7 @@ function home() {
   if (miss.length) h += `<section><h2>Eksiklerim</h2><p class="sub">Halkada olmadığın gün okunan bölümler</p>${miss.map(([id, M]) => `<a class="card" href="#telafi-${esc(id)}-${M[0]}"><div class="row"><span class="chip">${esc(getBook(id).t)}</span><span class="msg no" style="font-weight:700">❗ ${M.length} bölüm</span></div></a>`).join('')}</section>`;
   h += ezanKart();
   h += `<section><h2>Başlıklar</h2><p class="sub">${solo() ? 'Tek başına okuyorsun; ilerlemen sadece bu telefonda tutulur.' : 'Herkes aynı yeri açar; kaldığınız bölüm oradadır.'}</p><div class="cats">${S.cats.filter(c => !hiddenB().has('cat:' + c.id)).map((c, i) => `<a class="cat" style="background:${CATCOL[i % CATCOL.length]}" href="${c.id === 'kuran' ? '#kuran' : '#kat-' + esc(c.id)}"><h3>${esc(c.t)}</h3><p>${esc(c.a)}</p></a>`).join('')}</div></section>
-  <section><a class="card" href="#notlar"><h3>Notlarım</h3><p class="msg">${Object.keys(notes()).length} not · sadece bu telefonda, kimse göremez</p></a>
+  <section><a class="card rkh" href="#rastgele"><h3>🎲 Rastgele âyet ve hadis</h3><p class="msg">Tecvidli Arapça, Türkçe okunuş ve meal · Riyâzü's-Sâlihîn'den hadis</p></a><a class="card zk" href="#zikir"><h3>📿 Zikirmatik</h3><p class="msg">Salavât, Salâtü'l-Fâtih, İsm-i Âzam ve kendi zikirlerin · günlük hedef ve sayaç</p></a><a class="card" href="#ajanda"><h3>📅 Ajanda</h3><p class="msg">Kılınan namazlar, kaza namazları ve zikirler gün gün</p></a><a class="card" href="#kaza"><h3>🕋 Kaza namazlarım</h3><p class="msg">${KV.reduce((t, [k]) => t + (kaza().borc[k] || 0), 0)} vakit kaza borcu · kıldıkça işaretle</p></a><a class="card" href="#notlar"><h3>Notlarım</h3><p class="msg">${Object.keys(notes()).length} not · sadece bu telefonda, kimse göremez</p></a>
   <a class="card" href="#kisiler"><div class="row"><span class="avs">${P.map(av).join('')}</span><h3 style="margin-left:4px">${isAdmin() ? 'Halkamı yönet' : 'Halkam'}</h3></div><p class="msg">${isAdmin() ? 'Davet kodu, üyeler, kitaplar, ayarlar' : 'Halkadakiler ve hesabın'}</p></a></section>
   <p class="msg" style="margin:24px 0 36px">Okuyucu seçimi ve işaretler herkesin ekranında aynı anda görünür.</p></div>`;
   return h
@@ -243,9 +500,10 @@ function surahList(hrefFor, title, sub, back) {
   if (!S.quran) return topbar(back, 'Geri') + `<div class="wrap"><section><div class="empty">Yükleniyor…</div></section></div>`;
   const qv = (S.qfilter || '').toLocaleLowerCase('tr');
   const rows = S.quran.surahs.filter(x => !qv || x.t.toLocaleLowerCase('tr').includes(qv) || String(x.n) === qv);
-  return topbar(back, 'Geri') + `<div class="wrap"><section><h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p><input type="text" id="qfilter" placeholder="Sûre ara (ad ya da numara)" value="${esc(S.qfilter || '')}">
+  const son = ls.get('halka-son-sure', 0), ss = son && S.quran.surahs[son - 1];
+  return topbar(back, 'Geri') + `<div class="qhero"><div class="wrap"><p class="qb" lang="ar">القرآن الكريم</p><h2>${esc(title)}</h2><p>${esc(sub)}</p><div class="row">${ss ? `<a class="qbtn" href="${hrefFor(ss)}">↩ Kaldığın yer: ${esc(ss.t)}</a>` : ''}<a class="qbtn" href="#rastgele">🎲 Rastgele âyet</a></div></div></div><div class="wrap"><section><input type="text" id="qfilter" placeholder="Sûre ara (ad ya da numara)" value="${esc(S.qfilter || '')}">
   <div>${rows.map(x => { const id = hrefFor(x), sid = id.replace('#kaynak-', ''), ps = pos(sid);
-    return `<a class="srow" href="${id}"><span class="num">${x.n}</span><span><b>${esc(x.t)}</b><small>${x.ayat} âyet · ${x.yer} · ${x.bolum} bölüm${ps ? ` · ${Math.min(ps, x.bolum)} okundu` : ''}</small></span><span class="arn" lang="ar">${esc(x.ar)}</span></a>` }).join('')}</div></section></div>`
+    return `<a class="srow" href="${id}"><span class="num"><i>${x.n}</i></span><span><b>${esc(x.t)}</b><small><em class="${/Med/i.test(x.yer) ? 'med' : 'mek'}">${esc(x.yer)}</em> ${x.ayat} âyet · ${x.bolum} bölüm${ps ? ` · ${Math.min(ps, x.bolum)} okundu` : ''}</small>${ps ? `<span class="sbar"><i style="width:${Math.round(Math.min(ps, x.bolum) / x.bolum * 100)}%"></i></span>` : ''}</span><span class="arn" lang="ar">${esc(x.ar)}</span></a>` }).join('')}</div></section></div>`
 }
 const quranView = () => surahList(x => '#kaynak-sure-' + pad3(x.n), "Kur'an-ı Kerim", 'Bir sûre seçin. Her âyetin altında Türkçe okunuşu ve meali var; üstteki bağlantılarla aynı sûrenin tefsirine geçebilirsiniz.', '#ana');
 const TEFS = [['elmalili', 'Elmalılı'], ['ruhulbeyan', "Rûhu'l-Beyân"], ['safvet', 'Safvet']];
@@ -432,11 +690,12 @@ function body(x) {
     const D = qdata(x.sure), su = S.quran && S.quran.surahs[x.sure - 1], nm = su ? su.t : '';
     if (!D) h += `<p class="ayet" dir="rtl" lang="ar">${x.ayahs.map(([n, t]) => `${esc(t)} <span class="no">﴿${arDigits(n)}﴾</span>`).join(' ')}</p><p class="msg">Okunuş ve meal yükleniyor…</p>`;
     else {
+      const G = qGor(); h += tjBar() + `<div class="qgor" id="qgor"><button data-qg="okn" class="small ${G.okn ? 'on' : ''}">${G.okn ? '✓ ' : ''}Okunuş</button><button data-qg="ml" class="small ${G.ml ? 'on' : ''}">${G.ml ? '✓ ' : ''}Meal</button></div>`;
       if (x.ayahs[0][0] === 1 && x.sure !== 1 && x.sure !== 9) h += `<p class="besmele" dir="rtl" lang="ar">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</p>`;
       h += x.ayahs.map(([n]) => {
         const v = D[n - 1] || ['', '', '']; let a = n, b = n; while (a > 1 && D[a - 2] && D[a - 2][2] === v[2]) a--; while (D[b] && D[b][2] === v[2]) b++;
         const meal = a === n ? `<p class="ml"><small>Diyanet İşleri meali</small>${esc(v[2])}${b > a ? ` <b>(${a}-${b})</b>` : ''}</p>` : `<p class="ml"><small>Diyanet İşleri meali</small><i>${a}. âyetle birlikte verildi.</i></p>`;
-        return `<div class="ayah"><p class="ar" dir="rtl" lang="ar">${esc(v[0])} <span class="an">${arDigits(n)}</span></p><p class="ref">${esc(nm)} ${n}</p><p class="okn"><small>Türkçe okunuşu</small>${esc(v[1])}</p>${meal}</div>`
+        return `<div class="ayah"><p class="ar" dir="rtl" lang="ar">${tecvid(v[0])} <span class="an">${arDigits(n)}</span></p><p class="ref">${esc(nm)} · ${n}. âyet</p>${G.okn ? `<p class="okn"><small>Türkçe okunuşu</small>${esc(v[1])}</p>` : ''}${G.ml ? meal : ''}</div>`
       }).join('')
     }
   }
@@ -474,14 +733,17 @@ function writeSess(b, data) { const f = full(b, data); S.sess = { ...S.sess, [b]
 const view = () => (location.hash || '#ana').slice(1);
 function render(force) {
   const v = view(), a = document.activeElement;
-  if (!force && a && (a.id === 'uname' || a.id === 'note' || a.id === 'qfilter' || a.id === 'acmail' || a.id === 'myname' || a.id === 'gname')) return;
+  if (!force && a && (a.id === 'uname' || a.id === 'note' || a.id === 'qfilter' || a.id === 'acmail' || a.id === 'myname' || a.id === 'gname' || /^(zad|zar|ztr|zgl|zgn|hgl|hgn|kgn|kb-\w+)$/.test(a.id))) return;
   const y = window.scrollY; let h;
   if (!S.demo && (!S.authReady)) { $('#app').innerHTML = `<div class="hero"><div class="wrap"><div><h1>Okuma Halkası</h1><p>Yükleniyor…</p></div></div></div>`; return }
   if (!S.demo && (!S.user || S.needVerify || S.denied)) { if (!force && a && /^(aemail|apass|jcode|jname)$/.test(a.id)) return; $('#app').innerHTML = loginView(); bindLogin(); return }
   if (!S.demo && !S.meUser) { $('#app').innerHTML = `<div class="hero"><div class="wrap"><div><h1>Okuma Halkası</h1><p>Halka açılıyor…</p></div></div></div>`; return }
+  if (v.startsWith('kaynak-sure-')) ls.set('halka-son-sure', +v.slice(12));
   if (v.startsWith('oku-')) h = browseView(v.slice(4)); else if (v.startsWith('telafi-')) h = catchupView(v.slice(7)); else if (v.startsWith('kaynak-')) h = sessionView(v.slice(7)); else if (v.startsWith('icerik-')) h = contentsView(v.slice(7));
   else if (v === 'kuran') h = quranView(); else if (v === 'mealler' || v.startsWith('mealler-')) h = mealView(v.slice(8));
   else if (v.startsWith('kat-')) h = catView(v.slice(4));
+  else if (v === 'kaza') h = kazaView(); else if (v === 'ajanda' || v.startsWith('ajanda-')) h = ajandaView(v.slice(7)); else if (v === 'rastgele') h = rastgeleView();
+  else if (v === 'zikir' || v.startsWith('zikir-')) h = v === 'zikir' ? zikirView() : zikirOne(v.slice(6));
   else if (v === 'kisiler') h = usersView(); else if (v === 'yukle') h = uploadView(); else if (v === 'notlar') h = notesView(); else h = home();
   $('#app').innerHTML = h; window.scrollTo(0, y); bind()
 }
@@ -517,6 +779,8 @@ function bind() {
     $('#caught') && ($('#caught').onclick = () => { const m = me(); if (!m) return; markRead(b, i, [m]); const r = missed(b); location.hash = r.length ? `#telafi-${b}-${r[0]}` : `#kaynak-${b}`; toast('İşaretlendi ✓') });
     $('#savenote') && cur && ($('#savenote').onclick = () => { const t = ($('#note').value || '').trim(), N = notes(), nk = noteKey(b, cur.idx); if (t) N[nk] = { t: t.slice(0, 4000), at: Date.now(), book: b, idx: cur.idx }; else delete N[nk]; ls.set('halka-notes', N); $('#note').blur(); toast(t ? 'Not kaydedildi' : 'Not silindi') });
   }
+  mod2Bind(v);
+  if (v === 'zikir' || v.startsWith('zikir-')) zikirBind(v);
   if (v.startsWith('icerik-')) { const b = v.slice(7); document.querySelectorAll('[data-goto]').forEach(el => el.onclick = () => setPos(b, +el.dataset.goto)) }
   if (v === 'notlar' && $('#copynotes')) $('#copynotes').onclick = async () => {
     const N = notes(), B = BK(); const txt = Object.values(N).map(n => `${(B[n.book] || {}).t || n.book} — ${n.idx}. bölüm\n${n.t}`).join('\n\n');
@@ -638,3 +902,4 @@ async function afterLogin() {
   S.loaded = true; render(true);
   if (!S.demo) { try { await startFirebase() } catch (e) { console.error(e); S.authReady = true; toast('Firebase bağlantısı kurulamadı; internet bağlantını kontrol et.'); render(true) } }
 })();
+fsUygula();
