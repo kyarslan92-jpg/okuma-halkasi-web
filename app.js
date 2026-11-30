@@ -249,7 +249,7 @@ function surahList(hrefFor, title, sub, back) {
 }
 const quranView = () => surahList(x => '#kaynak-sure-' + pad3(x.n), "Kur'an-ı Kerim", 'Bir sûre seçin. Her âyetin altında Türkçe okunuşu ve meali var; üstteki bağlantılarla aynı sûrenin tefsirine geçebilirsiniz.', '#ana');
 const TEFS = [['elmalili', 'Elmalılı'], ['ruhulbeyan', "Rûhu'l-Beyân"], ['safvet', 'Safvet']];
-const tefsirLinks = n => TEFS.filter(([id]) => !hiddenB().has(id)).map(([id, t]) => { const i = S.tmap && S.tmap[id] ? S.tmap[id][n - 1] : null; return i == null ? '' : `<a href="#oku-${id}-${i}-${n}">${t}</a>` }).join('');
+const tefsirLinks = (n, p) => TEFS.filter(([id]) => !hiddenB().has(id)).map(([id, t]) => { const A = S.tayet && S.tayet[id] && S.tayet[id][n - 1], i = A && A[p] != null ? A[p] : S.tmap && S.tmap[id] ? S.tmap[id][n - 1] : null; return i == null ? '' : `<a href="#oku-${id}-${i}-${n}">${t}</a>` }).join('');
 function browseView(arg) {
   const m = /^([a-z_]+)-(\d+)(?:-(\d+))?$/.exec(arg); if (!m) return home();
   const b = m[1], i = +m[2], sn = m[3] ? +m[3] : 0, B = BK()[b]; if (!B) return home();
@@ -326,7 +326,7 @@ function sessionView(b) {
   const B = BK()[b]; if (!B) return home();
   const L = list(b), p = Math.min(pos(b), L.length), cur = L[p], s = sess(b), pr = present(b), all = people(), m = me();
   if (!(b in S.pass)) return topbar(B.back || '#ana', 'Geri') + `<div class="wrap"><section><div class="empty">Yükleniyor…</div></section></div>`;
-  let h = topbar(B.back || '#ana', 'Geri') + (B.q === 'ar' ? `<div class="wrap"><div class="tefs"><span>Bu sûrenin tefsiri:</span>${tefsirLinks(B.n)}</div></div>` : '') + `<div class="wrap">${modeSeg()}</div><div class="wrap"><section style="padding-top:6px"><div class="row"><span class="chip">${esc(B.t)}</span><span class="msg">${cur ? cur.idx + '. bölüm' : ''} · ${p}/${L.length}</span><a class="msg" style="margin-left:auto" href="#icerik-${esc(b)}">Tüm bölümler</a></div>${B.q === 'meal' ? `<p class="msg" style="margin:6px 0 0">${esc(B.a)}</p>` : ''}`;
+  let h = topbar(B.back || '#ana', 'Geri') + (B.q === 'ar' ? `<div class="wrap"><div class="tefs"><span>Bu âyetlerin tefsiri:</span>${tefsirLinks(B.n, p)}</div></div>` : '') + `<div class="wrap">${modeSeg()}</div><div class="wrap"><section style="padding-top:6px"><div class="row"><span class="chip">${esc(B.t)}</span><span class="msg">${cur ? cur.idx + '. bölüm' : ''} · ${p}/${L.length}</span><a class="msg" style="margin-left:auto" href="#icerik-${esc(b)}">Tüm bölümler</a></div>${B.q === 'meal' ? `<p class="msg" style="margin:6px 0 0">${esc(B.a)}</p>` : ''}`;
   if (!cur && p < L.length) { need(b, p); return h + `<div class="empty" style="margin-top:16px">Bölüm yükleniyor…</div></section></div>` }
   need(b, p);
   if (!cur) return h + `<div class="empty" style="margin-top:16px">${L.length ? 'Bu kaynağın tüm bölümleri okundu. Allah kabul etsin.' : 'Bu kaynağa henüz metin eklenmedi.'}</div>${p > 0 ? `<button id="prev" class="small" style="margin-top:12px">← Son bölüme geri dön</button>` : ''}</section></div>`;
@@ -581,6 +581,7 @@ async function loadContent() {
   S.cats = j.cats || []; S.books = j.books || [];
   try { S.quran = await (await fetch('quran-index.json?v=' + VER)).json() } catch (e) { S.quran = null }
   try { S.tmap = await (await fetch('tefsir-map.json?v=' + VER)).json() } catch (e) { S.tmap = null }
+  try { S.tayet = await (await fetch('tefsir-ayet.json?v=' + VER)).json() } catch (e) { S.tayet = null }
 }
 let unsubs = [];
 async function startFirebase() {
