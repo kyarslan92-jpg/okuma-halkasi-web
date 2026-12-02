@@ -143,7 +143,10 @@ const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform 
 const ezanMode = () => { const m = ls.get('halka-ezan', 'ezan'); return ['kapali', 'acik', 'ezan'].includes(m) ? m : 'ezan' };
 const KANAL_EZAN = 'ezan-sesli';
 let LNp = null;
-async function lnPlugin() { if (!isNative()) return null; if (!LNp) LNp = import('./cap-core.js').then(m => m.registerPlugin('LocalNotifications')).catch(e => { console.error(e); S.ezanErr = 'Bildirim modülü yüklenemedi: ' + (e.message || e); return null }); return LNp }
+// Not: Capacitor eklenti nesneleri bir Promise içinden döndürülemez (proxy 'then' çağrısını yerel metot sanıyor); bu yüzden { p } kutusu içinde taşınıyor
+const CAPP = {};
+function capPlugin(name) { if (!isNative()) return Promise.resolve(null); if (!CAPP[name]) CAPP[name] = import('./cap-core.js').then(m => ({ p: m.registerPlugin(name) })).catch(e => { console.error(e); return { p: null, e } }); return CAPP[name] }
+async function lnPlugin() { const w = await capPlugin('LocalNotifications'); if (w && w.e) S.ezanErr = 'Bildirim modülü yüklenemedi: ' + (w.e.message || w.e); return w && w.p ? w : null }
 async function loadVecize() {
   if (S.demo || !S.fs) return; try { const { doc, getDoc } = S.fs, d = await getDoc(doc(S.fs.db, 'content', '_vecize')); if (d.exists() && Array.isArray(d.data().items)) ls.set('halka-vecize', d.data().items) } catch (e) { console.error(e) }
 }
@@ -160,11 +163,11 @@ async function ezanHazirla(LN, sor) {
   try { const ex = await LN.checkExactNotificationSetting(); S.ezanDurum.tam = ex.exact_alarm; if (ex.exact_alarm !== 'granted' && sor) await LN.changeExactNotificationSetting() } catch (e) { }
   try { await LN.deleteChannel({ id: 'ezan-ney' }) } catch (e) { } try { await LN.deleteChannel({ id: 'ezan-normal' }) } catch (e) { }
   await LN.createChannel({ id: KANAL, name: 'Namaz vakitleri', description: 'Vakit girince bildirim', importance: 5, vibration: true, visibility: 1 });
-  try { await LN.createChannel({ id: KANAL_EZAN, name: 'Namaz vakitleri (ezan sesi)', description: 'Vakit girince ezan sesiyle bildirim', importance: 5, vibration: true, visibility: 1, sound: 'ezan.mp3' }) } catch (e) { }
+  try { await LN.createChannel({ id: KANAL_EZAN, name: 'Namaz vakitleri (ezan sesi)', description: 'Vakit girince ezan sesiyle bildirim', importance: 5, vibration: true, visibility: 1, sound: 'ezan.mp3' }); S.ezanKanalOk = true } catch (e) { S.ezanKanalOk = false; console.error(e) }
   return true
 }
 async function ezanPlanla(sor) {
-  const LN = await lnPlugin(); if (!LN) return; if (sor) ls.set('halka-ezan-soruldu', true);
+  const LN = ((await lnPlugin()) || {}).p; if (!LN) return; if (sor) ls.set('halka-ezan-soruldu', true);
   try {
     const p = await LN.getPending(); if (p.notifications && p.notifications.length) await LN.cancel({ notifications: p.notifications.filter(n => n.id !== 1).map(n => ({ id: n.id })) });
     if (ezanMode() === 'kapali') { S.ezanDurum = { kapali: true }; render(); return }
@@ -178,7 +181,7 @@ async function ezanPlanla(sor) {
       [0, 2, 3, 4, 5].forEach(i => {
         const [h, m] = V[i].split(':').map(Number), at = new Date(d); at.setHours(h, m, 0, 0); if (+at <= now + 30000) return;
         const v = vecizeMetni(ord.length ? ord[k++ % ord.length] : 0), ad = i === 0 ? 'Sabah (İmsak)' : VAKIT[i];
-        list.push({ id: (d.getFullYear() % 100) * 100000 + (d.getMonth() + 1) * 1000 + d.getDate() * 10 + i, title: `${ad} vakti · ${V[i]} · ${sh}`, body: 'Ezan duası: ' + EZAN_DUA.tr, largeBody: `Ezan duası:\n${EZAN_DUA.tr}\n\n${EZAN_DUA.ml}\n\n${v.uzun}`, summaryText: 'Okuma Halkası', extra: { sayfa: 'ezan-duasi' }, channelId: ezanMode() === 'ezan' ? KANAL_EZAN : KANAL, smallIcon: 'ic_stat_halka', iconColor: '#1d3485', schedule: { at, allowWhileIdle: true } })
+        list.push({ id: (d.getFullYear() % 100) * 100000 + (d.getMonth() + 1) * 1000 + d.getDate() * 10 + i, title: `${ad} vakti · ${V[i]} · ${sh}`, body: 'Ezan duası: ' + EZAN_DUA.tr, largeBody: `Ezan duası:\n${EZAN_DUA.tr}\n\n${EZAN_DUA.ml}\n\n${v.uzun}`, summaryText: 'Okuma Halkası', extra: { sayfa: 'ezan-duasi' }, channelId: ezanMode() === 'ezan' && S.ezanKanalOk ? KANAL_EZAN : KANAL, smallIcon: 'ic_stat_halka', iconColor: '#1d3485', schedule: { at, allowWhileIdle: true } })
       })
     }
     await LN.schedule({ notifications: list });
@@ -187,15 +190,15 @@ async function ezanPlanla(sor) {
   } catch (e) { console.error(e); S.ezanErr = 'Bildirim kurulamadı: ' + (e.message || e); if (sor) toast(S.ezanErr); render() }
 }
 async function ezanDene() {
-  const LN = await lnPlugin(); if (!LN) { toast(S.ezanErr || 'Bildirim sadece Android uygulamasında çalışır.'); return }
+  const LN = ((await lnPlugin()) || {}).p; if (!LN) { toast(S.ezanErr || 'Bildirim sadece Android uygulamasında çalışır.'); return }
   try {
     if (!(await ezanHazirla(LN, true))) { toast('Bildirim izni yok.'); render(); return }
     const v = vecizeMetni(Math.floor(Math.random() * 1000));
-    await LN.schedule({ notifications: [{ id: 1, title: 'Deneme bildirimi', body: 'Ezan duası: ' + EZAN_DUA.tr, largeBody: `Ezan duası:\n${EZAN_DUA.tr}\n\n${EZAN_DUA.ml}\n\n${v.uzun}`, extra: { sayfa: 'ezan-duasi' }, channelId: ezanMode() === 'ezan' ? KANAL_EZAN : KANAL, smallIcon: 'ic_stat_halka', iconColor: '#1d3485', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true } }] });
+    await LN.schedule({ notifications: [{ id: 1, title: 'Deneme bildirimi', body: 'Ezan duası: ' + EZAN_DUA.tr, largeBody: `Ezan duası:\n${EZAN_DUA.tr}\n\n${EZAN_DUA.ml}\n\n${v.uzun}`, extra: { sayfa: 'ezan-duasi' }, channelId: ezanMode() === 'ezan' && S.ezanKanalOk ? KANAL_EZAN : KANAL, smallIcon: 'ic_stat_halka', iconColor: '#1d3485', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true } }] });
     toast('10 saniye içinde bildirim gelmeli. Uygulamayı kapatabilirsin.')
   } catch (e) { toast('Deneme başarısız: ' + (e.message || e)) }
 }
-lnPlugin().then(LN => LN && LN.addListener('localNotificationActionPerformed', e => { const s = e && e.notification && e.notification.extra && e.notification.extra.sayfa; location.hash = '#' + (s || 'ezan-duasi') })).catch(() => { });
+lnPlugin().then(w => w && w.p.addListener('localNotificationActionPerformed', e => { const s = e && e.notification && e.notification.extra && e.notification.extra.sayfa; location.hash = '#' + (s || 'ezan-duasi') })).catch(() => { });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.meUser && Date.now() - ls.get('halka-ezan-plan', 0) > 6 * 3600e3) ezanPlanla(false) });
 function ezanKart() {
   const V = bugunVakit(), m = ezanMode(), sh = sehir()[0], D = S.ezanDurum || {};
@@ -407,9 +410,9 @@ function widgetYaz() {
       for (let g = 0; g < 30; g++) { const s = gunEkle(bugun, g), V = vakitDate(s); V.forEach((t, i) => v.push([+t, VAKIT[i]])); kerahatler(s).forEach(([a, b, ad]) => k.push([a, b, ad])) }
       const a = namazSoz(), G = gorevler();
       const data = JSON.stringify({ sehir: sehir()[0], opt: O, v, k, ayet: a.yuk ? '' : `“${a.t}” (${a.k})`, gorev: G.map(x => `${x.ok ? '✓' : '○'} ${x.t}${x.d ? ' ' + x.d : ''}`).join('\n') });
-      if (data === WGson) return; if (!WGp) WGp = import('./cap-core.js').then(m => m.registerPlugin('HalkaWidget'));
-      const W = await WGp; await W.set({ data }); WGson = data
-    } catch (e) { console.error('widget', e) }
+      if (data === WGson) return; const w = await capPlugin('HalkaWidget'); if (!w || !w.p) { S.wgDurum = 'Widget modülü yüklenemedi'; return }
+      await w.p.set({ data }); WGson = data; S.wgDurum = 'Widget güncellendi: ' + new Date().toTimeString().slice(0, 5)
+    } catch (e) { console.error('widget', e); S.wgDurum = 'Widget hatası: ' + (e.message || e) }
   }, 1500)
 }
 
@@ -580,7 +583,7 @@ function ayarlarView() {
   return topbar('#ana', 'Ana sayfa') + `<div class="wrap"><section><h2>Ayarlar</h2>
   <h3 class="zg">Panel ve ana ekran widget'ı</h3><p class="msg">Seçtiklerin ana sayfadaki panelde${isNative() ? ' ve telefonun ana ekranına eklediğin “Okuma Halkası” widget\'ında' : ''} görünür.</p>
   <div class="toggles">${POZ.map(([k, t]) => `<button class="tg${O[k] ? ' on' : ''}" data-popt="${k}">${O[k] ? '✓ ' : ''}${t}</button>`).join('')}</div>
-  ${isNative() ? `<p class="msg">Widget eklemek için: ana ekranda boş bir yere basılı tut → Widget'lar → Okuma Halkası.</p>` : ''}
+  ${isNative() ? `<p class="msg">${esc(S.wgDurum || 'Widget henüz güncellenmedi')}</p><p class="msg">Widget eklemek için: ana ekranda boş bir yere basılı tut → Widget'lar → Okuma Halkası.</p>` : ''}
   <h3 class="zg">Kendi görevlerin</h3><p class="msg">Her gün yeniden işaretlenir.</p>${gorevSt().list.map(x => `<div class="kz"><div><b>${esc(x.t)}</b></div><span></span><button class="small" data-gsil="${esc(x.id)}">Sil</button></div>`).join('')}
   <form id="gform" class="zf"><label>Görev ekle<input type="text" id="gekle" maxlength="60" placeholder="Örn. 1 sayfa Kur'an"></label><button class="small">Ekle</button></form>
   ${isNative() ? `<h3 class="zg">Ezan vakti bildirimi</h3><div class="seg ezan">${[['ezan', 'Ezan sesiyle'], ['acik', 'Normal ses'], ['kapali', 'Kapalı']].map(([k, t]) => `<button data-ezan="${k}" class="${em === k ? 'on' : ''}">${t}</button>`).join('')}</div><p class="msg">Bildirimde ezan duası yazar; dokununca ezan duası sayfası açılır.</p>` : ''}
@@ -658,7 +661,7 @@ const ZK0 = [
   { id: 'tekbir', g: 'Tesbîhât', ad: 'Allâhu Ekber', ar: 'اللَّهُ أَكْبَرُ', tr: 'Allâhu ekber', n: 33 }
 ];
 const ZGUN = 40;
-let HPp; const vib = ms => { try { if (isNative()) { if (!HPp) HPp = import('./cap-core.js').then(m => m.registerPlugin('Haptics')).catch(() => null); HPp.then(H => H && H.vibrate({ duration: ms })).catch(() => { }) } else if (navigator.vibrate) navigator.vibrate(ms) } catch (e) { } };
+const vib = ms => { try { if (isNative()) { capPlugin('Haptics').then(w => w && w.p && w.p.vibrate({ duration: ms })).catch(() => { }) } else if (navigator.vibrate) navigator.vibrate(ms) } catch (e) { } };
 const zDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const zSt = () => { const z = ls.get('halka-zikir', null) || {}; z.ayar = z.ayar || {}; z.ozel = z.ozel || []; z.say = z.say || {}; z.gizli = z.gizli || []; return z };
 const zSave = z => ls.set('halka-zikir', z);
